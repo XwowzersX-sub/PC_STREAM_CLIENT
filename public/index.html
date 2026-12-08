@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PC Stream</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="shell">
+  <header><div class="mark">▣</div><div><h1>PC Stream</h1><p>Your PC, wherever you are.</p></div><span id="status" class="status">Offline</span></header>
+  <section class="panel connect">
+    <h2>Connect to your PC</h2>
+    <p>Open PC Stream Host on your Windows PC. Enter the room code and PIN shown there.</p>
+    <label>Room code<input id="room" autocomplete="off" placeholder="Paste room code"></label>
+    <label>PIN<input id="pin" type="password" inputmode="numeric" maxlength="12" placeholder="Your local PIN"></label>
+    <button id="connect">Connect</button>
+    <p id="message" class="message" role="status">Your PC must be awake and the host app must be running.</p>
+  </section>
+  <section class="panel screen">
+    <div class="screen-head"><h2>Desktop</h2><span id="quality">Waiting for stream</span></div>
+    <video id="video" autoplay playsinline></video>
+    <div class="controls"><button id="fullscreen" class="secondary" disabled>Fullscreen</button><span>Use a mouse and keyboard to control the remote desktop when connected.</span></div>
+  </section>
+  <footer>Encrypted WebRTC media · Pairing codes are temporary · Never share your PIN</footer>
+</main>
+<script src="/app.js"></script>
+</body></html>
