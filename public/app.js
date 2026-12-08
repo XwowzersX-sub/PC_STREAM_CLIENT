@@ -2,17 +2,27 @@ const $ = id => document.getElementById(id);
 const statusEl = $("status"), message = $("message"), video = $("video");
 let ws, pc, dataChannel;
 const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
 function setStatus(s){ statusEl.textContent=s; }
 function hashPin(pin){ return crypto.subtle.digest("SHA-256", new TextEncoder().encode(pin)).then(buf => [...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,"0")).join("")); }
 function send(obj){ if(ws?.readyState===WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
-function cleanup(){ pc?.close(); pc=null; dataChannel=null; video.srcObject=null; $("fullscreen").disabled=true; }
+function sendInput(obj){ if(dataChannel?.readyState==="open") dataChannel.send(JSON.stringify(obj)); }
+
+function cleanup(){
+  if(document.pointerLockElement===video) document.exitPointerLock();
+  pc?.close(); pc=null; dataChannel=null; video.srcObject=null;
+  $("fullscreen").disabled=true;
+  $("capture").disabled=true;
+  $("capture").textContent="Click video to capture mouse";
+}
+function connected(){return dataChannel?.readyState==="open";}
 async function connect(){
   cleanup();
   const roomId=$("room").value.trim(), pin=$("pin").value.trim();
   if(!roomId || pin.length<4){ message.textContent="Enter the room code and PIN."; return; }
   message.textContent="Connecting securely…"; setStatus("Connecting");
   const protocol=location.protocol==="https:"?"wss:":"ws:";
-  ws=new WebSocket(`${protocol}//${location.host}/signal`);
+  ws=new WebSocket(\`\${protocol}//\${location.host}/signal\`);
   ws.onopen=async()=>send({type:"viewer-join",roomId,pinHash:await hashPin(pin)});
   ws.onmessage=async ev=>{
     const m=JSON.parse(ev.data);
@@ -20,9 +30,20 @@ async function connect(){
     if(m.type==="joined"){message.textContent="Paired. Waiting for the PC video…";setStatus("Paired");return;}
     if(m.type==="offer"){
       pc=new RTCPeerConnection(rtcConfig);
-      pc.ontrack=e=>{video.srcObject=e.streams[0];$("quality").textContent="Live";$("fullscreen").disabled=false;message.textContent="Connected. Your PC is streaming.";setStatus("Live");};
+      pc.ontrack=e=>{
+        video.srcObject=e.streams[0];
+        video.play().catch(()=>{});
+        $("quality").textContent="Live";
+        $("fullscreen").disabled=false;
+        $("capture").disabled=false;
+        message.textContent="Video connected. Click the video to capture your mouse.";
+        setStatus("Live");
+      };
       pc.onicecandidate=e=>{if(e.candidate)send({type:"candidate",candidate:e.candidate});};
-      pc.ondatachannel=e=>{dataChannel=e.channel;dataChannel.onopen=()=>message.textContent="Connected. Keyboard and mouse input channel ready.";};
+      pc.ondatachannel=e=>{
+        dataChannel=e.channel;
+        dataChannel.onopen=()=>message.textContent="Connected. Click the video to capture your mouse; press Esc to release it.";
+      };
       await pc.setRemoteDescription(m.description);
       const answer=await pc.createAnswer(); await pc.setLocalDescription(answer);
       send({type:"answer",description:pc.localDescription});
@@ -30,12 +51,82 @@ async function connect(){
     else if(m.type==="host-disconnected"){cleanup();setStatus("Offline");message.textContent="The PC host disconnected.";}
   };
   ws.onerror=()=>{setStatus("Error");message.textContent="Could not reach the signaling service.";};
-  ws.onclose=()=>{if(statusEl.textContent!=="Live")setStatus("Disconnected");};
+  ws.onclose=()=>{cleanup();if(statusEl.textContent!=="Offline")setStatus("Disconnected");};
 }
+
+const keyMap = {
+  Space:0x20, Enter:0x0D, NumpadEnter:0x0D, Tab:0x09, Backspace:0x08,
+  Escape:0x1B, Delete:0x2E, Insert:0x2D, Home:0x24, End:0x23,
+  PageUp:0x21, PageDown:0x22, ArrowLeft:0x25, ArrowUp:0x26,
+  ArrowRight:0x27, ArrowDown:0x28, ShiftLeft:0xA0, ShiftRight:0xA1,
+  ControlLeft:0xA2, ControlRight:0xA3, AltLeft:0xA4, AltRight:0xA5,
+  MetaLeft:0x5B, MetaRight:0x5C, CapsLock:0x14, NumLock:0x90,
+  ScrollLock:0x91, PrintScreen:0x2C, Pause:0x13, ContextMenu:0x5D,
+  Backquote:0xC0, Minus:0xBD, Equal:0xBB, BracketLeft:0xDB,
+  BracketRight:0xDD, Backslash:0xDC, Semicolon:0xBA, Quote:0xDE,
+  Comma:0xBC, Period:0xBE, Slash:0xBF, NumpadAdd:0x6B,
+  NumpadSubtract:0x6D, NumpadMultiply:0x6A, NumpadDivide:0x6F,
+  NumpadDecimal:0x6E
+};
+function virtualKey(code){
+  if(/^Key[A-Z]$/.test(code)) return code.charCodeAt(3);
+  if(/^Digit[0-9]$/.test(code)) return code.charCodeAt(5);
+  if(/^Numpad[0-9]$/.test(code)) return 0x60+Number(code.slice(6));
+  if(/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return 0x70+Number(code.slice(1))-1;
+  return keyMap[code] || null;
+}
+function editableTarget(target){return target?.matches?.("input,textarea,select,button");}
+
+document.addEventListener("keydown", e=>{
+  const active=connected();
+  if(active && e.code==="Space") e.preventDefault();
+  if(!active || document.pointerLockElement!==video || editableTarget(e.target)) return;
+  const vk=virtualKey(e.code);
+  if(vk!==null){e.preventDefault();e.stopPropagation();sendInput({type:"key",vk,down:true});}
+}, true);
+
+document.addEventListener("keyup", e=>{
+  if(!connected()) return;
+  if(e.code==="Space") e.preventDefault();
+  if(document.pointerLockElement!==video && e.code!=="Space") return;
+  if(editableTarget(e.target)) return;
+  const vk=virtualKey(e.code);
+  if(vk!==null){e.preventDefault();e.stopPropagation();sendInput({type:"key",vk,down:false});}
+}, true);
+
+video.addEventListener("click", async ()=>{
+  if(!connected()) return;
+  try{await video.requestPointerLock();}
+  catch(err){message.textContent="Mouse capture was blocked by the browser: "+err.message;}
+});
+video.addEventListener("contextmenu",e=>{if(document.pointerLockElement===video)e.preventDefault();});
+document.addEventListener("pointerlockchange",()=>{
+  const locked=document.pointerLockElement===video;
+  $("capture").textContent=locked?"Mouse captured · Esc to release":"Click video to capture mouse";
+  if(locked) message.textContent="Mouse captured. Keyboard and mouse are being sent to your PC. Press Esc to release.";
+  else if(connected()) message.textContent="Mouse released. Click the video to capture it again.";
+});
+document.addEventListener("mousemove",e=>{
+  if(document.pointerLockElement===video && connected() && (e.movementX||e.movementY)){
+    sendInput({type:"pointer",dx:e.movementX,dy:e.movementY});
+  }
+});
+document.addEventListener("mousedown",e=>{
+  if(document.pointerLockElement===video && connected() && [0,1,2].includes(e.button)){
+    e.preventDefault();sendInput({type:"button",button:e.button,down:true});
+  }
+});
+document.addEventListener("mouseup",e=>{
+  if(document.pointerLockElement===video && connected() && [0,1,2].includes(e.button)){
+    e.preventDefault();sendInput({type:"button",button:e.button,down:false});
+  }
+});
+document.addEventListener("wheel",e=>{
+  if(document.pointerLockElement===video && connected()){
+    e.preventDefault();sendInput({type:"wheel",delta:Math.sign(e.deltaY)*120});
+  }
+},{passive:false});
+
 $("connect").addEventListener("click",connect);
 $("fullscreen").addEventListener("click",()=>video.requestFullscreen?.());
-document.addEventListener("keydown",e=>{if(!dataChannel||dataChannel.readyState!=="open"||e.target.matches("input"))return;e.preventDefault();dataChannel.send(JSON.stringify({type:"key",key:e.key,down:true}));});
-document.addEventListener("keyup",e=>{if(dataChannel?.readyState==="open"&&!e.target.matches("input"))dataChannel.send(JSON.stringify({type:"key",key:e.key,down:false}));});
-video.addEventListener("mousemove",e=>{if(dataChannel?.readyState==="open")dataChannel.send(JSON.stringify({type:"pointer",x:e.offsetX/video.clientWidth,y:e.offsetY/video.clientHeight}));});
-video.addEventListener("mousedown",e=>{if(dataChannel?.readyState==="open")dataChannel.send(JSON.stringify({type:"button",button:e.button,down:true}));});
-video.addEventListener("mouseup",e=>{if(dataChannel?.readyState==="open")dataChannel.send(JSON.stringify({type:"button",button:e.button,down:false}));});
+$("capture").addEventListener("click",()=>video.requestPointerLock?.());
