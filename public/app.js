@@ -94,10 +94,19 @@ document.addEventListener("keyup", e=>{
   if(vk!==null){e.preventDefault();e.stopPropagation();sendInput({type:"key",vk,down:false});}
 }, true);
 
-video.addEventListener("click", async ()=>{
+// Treat the video as a display surface, never as a playback toggle.
+video.addEventListener("click", async e=>{
+  e.preventDefault();
+  e.stopPropagation();
   if(!connected()) return;
   try{await video.requestPointerLock();}
   catch(err){message.textContent="Mouse capture was blocked by the browser: "+err.message;}
+});
+video.addEventListener("dblclick", e=>{e.preventDefault();e.stopPropagation();});
+video.addEventListener("pause", ()=>{
+  // Chromium can sometimes toggle playback when the video surface is clicked.
+  // Immediately resume while a live stream is attached.
+  if(video.srcObject && !video.ended) video.play().catch(()=>{});
 });
 video.addEventListener("contextmenu",e=>{if(document.pointerLockElement===video)e.preventDefault();});
 document.addEventListener("pointerlockchange",()=>{
