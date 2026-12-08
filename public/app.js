@@ -22,7 +22,7 @@ async function connect(){
   if(!roomId || pin.length<4){ message.textContent="Enter the room code and PIN."; return; }
   message.textContent="Connecting securely…"; setStatus("Connecting");
   const protocol=location.protocol==="https:"?"wss:":"ws:";
-  ws=new WebSocket(\`\${protocol}//\${location.host}/signal\`);
+  ws=new WebSocket(protocol+"//"+location.host+"/signal");
   ws.onopen=async()=>send({type:"viewer-join",roomId,pinHash:await hashPin(pin)});
   ws.onmessage=async ev=>{
     const m=JSON.parse(ev.data);
@@ -123,7 +123,7 @@ document.addEventListener("mouseup",e=>{
 });
 document.addEventListener("wheel",e=>{
   if(document.pointerLockElement===video && connected()){
-    e.preventDefault();sendInput({type:"wheel",delta:Math.sign(e.deltaY)*120});
+    e.preventDefault();sendInput({type:"wheel",delta:-Math.sign(e.deltaY)*120});
   }
 },{passive:false});
 
