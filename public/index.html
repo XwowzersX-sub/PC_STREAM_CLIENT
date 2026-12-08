@@ -17,8 +17,12 @@
   </section>
   <section class="panel screen">
     <div class="screen-head"><h2>Desktop</h2><span id="quality">Waiting for stream</span></div>
-    <video id="video" autoplay playsinline></video>
-    <div class="controls"><button id="fullscreen" class="secondary" disabled>Fullscreen</button><span>Use a mouse and keyboard to control the remote desktop when connected.</span></div>
+    <video id="video" autoplay playsinline tabindex="0"></video>
+    <div class="controls">
+      <button id="capture" class="secondary" disabled>Click video to capture mouse</button>
+      <button id="fullscreen" class="secondary" disabled>Fullscreen</button>
+      <span>Click video to capture · Esc releases · Space is sent to your PC</span>
+    </div>
   </section>
   <footer>Encrypted WebRTC media · Pairing codes are temporary · Never share your PIN</footer>
 </main>
