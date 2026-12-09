@@ -16,9 +16,19 @@ function cleanup(){
   $("capture").textContent="Click video to capture mouse";
 }
 function connected(){return dataChannel?.readyState==="open";}
+function savePairing(){
+  try { localStorage.setItem("pcstream-room", $("room").value.trim()); localStorage.setItem("pcstream-pin", $("pin").value); } catch {}
+}
+try {
+  $("room").value = localStorage.getItem("pcstream-room") || "";
+  $("pin").value = localStorage.getItem("pcstream-pin") || "";
+} catch {}
+$("room").addEventListener("input", savePairing);
+$("pin").addEventListener("input", savePairing);
 async function connect(){
   cleanup();
   const roomId=$("room").value.trim(), pin=$("pin").value.trim();
+  savePairing();
   if(!roomId || pin.length<4){ message.textContent="Enter the room code and PIN."; return; }
   message.textContent="Connecting securely…"; setStatus("Connecting");
   const protocol=location.protocol==="https:"?"wss:":"ws:";
@@ -48,10 +58,10 @@ async function connect(){
       const answer=await pc.createAnswer(); await pc.setLocalDescription(answer);
       send({type:"answer",description:pc.localDescription});
     } else if(m.type==="candidate" && pc){try{await pc.addIceCandidate(m.candidate);}catch(e){console.warn(e);}}
-    else if(m.type==="host-disconnected"){cleanup();setStatus("Offline");message.textContent="The PC host disconnected.";}
+    else if(m.type==="host-disconnected"){cleanup();setStatus("Offline");message.textContent="The PC host disconnected. Your pairing details are saved.";}
   };
   ws.onerror=()=>{setStatus("Error");message.textContent="Could not reach the signaling service.";};
-  ws.onclose=()=>{cleanup();if(statusEl.textContent!=="Offline")setStatus("Disconnected");};
+  ws.onclose=()=>{cleanup();if(statusEl.textContent!=="Offline")setStatus("Disconnected");message.textContent="Disconnected. Your room code and PIN are saved; press Connect to reconnect.";};
 }
 
 const keyMap = {
