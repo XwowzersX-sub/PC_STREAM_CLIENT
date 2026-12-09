@@ -99,8 +99,20 @@ video.addEventListener("click", async e=>{
   e.preventDefault();
   e.stopPropagation();
   if(!connected()) return;
-  try{await video.requestPointerLock();}
-  catch(err){message.textContent="Mouse capture was blocked by the browser: "+err.message;}
+  // Both browser permissions are requested directly from the user's click.
+  // Fullscreen the video, then lock the pointer so the click is the only setup step.
+  const fullscreenRequest = document.fullscreenElement
+    ? Promise.resolve()
+    : (video.requestFullscreen ? video.requestFullscreen() : Promise.reject(new Error("Fullscreen is not supported by this browser.")));
+  let pointerRequest;
+  try { pointerRequest = video.requestPointerLock(); }
+  catch(err) { pointerRequest = Promise.reject(err); }
+  const results = await Promise.allSettled([fullscreenRequest, Promise.resolve(pointerRequest)]);
+  if(results[0].status==="rejected" && results[1].status==="rejected"){
+    message.textContent="Fullscreen and mouse capture were blocked. Try clicking the video again.";
+  } else if(results[1].status==="rejected"){
+    message.textContent="Fullscreen started, but mouse capture was blocked. Click the screen again to capture it.";
+  }
 });
 video.addEventListener("dblclick", e=>{e.preventDefault();e.stopPropagation();});
 video.addEventListener("pause", ()=>{
@@ -137,5 +149,12 @@ document.addEventListener("wheel",e=>{
 },{passive:false});
 
 $("connect").addEventListener("click",connect);
-$("fullscreen").addEventListener("click",()=>video.requestFullscreen?.());
-$("capture").addEventListener("click",()=>video.requestPointerLock?.());
+$("fullscreen").addEventListener("click",()=>{
+  if(!document.fullscreenElement) video.requestFullscreen?.();
+});
+$("capture").addEventListener("click",()=>{
+  if(connected()){
+    if(!document.fullscreenElement) video.requestFullscreen?.();
+    video.requestPointerLock?.();
+  }
+});
