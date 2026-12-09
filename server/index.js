@@ -30,6 +30,8 @@ server.on("upgrade", (req, socket, head) => {
 wss.on("connection", ws => {
   ws.role = null;
   ws.roomId = null;
+  ws.isAlive = true;
+  ws.on("pong", () => { ws.isAlive = true; });
   ws.on("message", raw => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return send(ws, { type: "error", message: "Invalid message." }); }
@@ -89,11 +91,18 @@ wss.on("connection", ws => {
   });
 });
 
-setInterval(() => {
+// Heartbeat detects browsers that were closed or lost internet.
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    if (ws.readyState === WebSocket.OPEN) ws.ping();
+  }
   const now = Date.now();
   for (const [id, room] of rooms) {
-    if (now - room.createdAt > 8 * 60 * 60 * 1000 || !room.host || room.host.readyState !== WebSocket.OPEN) rooms.delete(id);
+    if (now - room.createdAt > 24 * 60 * 60 * 1000 || !room.host || room.host.readyState !== WebSocket.OPEN) rooms.delete(id);
   }
-}, 60_000).unref();
+}, 20_000);
+heartbeat.unref();
 
 server.listen(PORT, "0.0.0.0", () => console.log(`PC Stream signaling listening on ${PORT}`));
