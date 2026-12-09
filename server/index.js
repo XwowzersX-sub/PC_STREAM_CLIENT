@@ -100,7 +100,8 @@ const heartbeat = setInterval(() => {
   }
   const now = Date.now();
   for (const [id, room] of rooms) {
-    if (now - room.createdAt > 24 * 60 * 60 * 1000 || !room.host || room.host.readyState !== WebSocket.OPEN) rooms.delete(id);
+    // The room stays available for as long as its Windows host remains connected.
+    if (!room.host || room.host.readyState !== WebSocket.OPEN) rooms.delete(id);
   }
 }, 20_000);
 heartbeat.unref();
