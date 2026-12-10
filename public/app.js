@@ -75,34 +75,47 @@ const keyMap = {
   Backquote:0xC0, Minus:0xBD, Equal:0xBB, BracketLeft:0xDB,
   BracketRight:0xDD, Backslash:0xDC, Semicolon:0xBA, Quote:0xDE,
   Comma:0xBC, Period:0xBE, Slash:0xBF, NumpadAdd:0x6B,
-  NumpadSubtract:0x6D, NumpadMultiply:0x6A, NumpadDivide:0x6F,
-  NumpadDecimal:0x6E
+  NumpadSubtract:0x6D, NumpadMultiply:0x6A, NumpadDivide:0x6F
 };
 function virtualKey(code){
   if(/^Key[A-Z]$/.test(code)) return code.charCodeAt(3);
   if(/^Digit[0-9]$/.test(code)) return code.charCodeAt(5);
   if(/^Numpad[0-9]$/.test(code)) return 0x60+Number(code.slice(6));
   if(/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return 0x70+Number(code.slice(1))-1;
-  return keyMap[code] || null;
+  return keyMap[code] ?? null;
 }
-function editableTarget(target){return target?.matches?.("input,textarea,select,button");}
-
-document.addEventListener("keydown", e=>{
-  const active=connected();
-  if(active && e.code==="Space") e.preventDefault();
-  if(!active || document.pointerLockElement!==video || editableTarget(e.target)) return;
+const pressedRemoteKeys = new Map();
+function releaseRemoteKeys(){
+  for(const [code,vk] of pressedRemoteKeys){
+    sendInput({type:"key",vk,down:false});
+  }
+  pressedRemoteKeys.clear();
+}
+document.addEventListener("keydown",e=>{
+  if(!connected() || document.pointerLockElement!==video) return;
   const vk=virtualKey(e.code);
-  if(vk!==null){e.preventDefault();e.stopPropagation();sendInput({type:"key",vk,down:true});}
-}, true);
-
-document.addEventListener("keyup", e=>{
-  if(!connected()) return;
-  if(e.code==="Space") e.preventDefault();
-  if(document.pointerLockElement!==video && e.code!=="Space") return;
-  if(editableTarget(e.target)) return;
-  const vk=virtualKey(e.code);
-  if(vk!==null){e.preventDefault();e.stopPropagation();sendInput({type:"key",vk,down:false});}
-}, true);
+  if(vk===null) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if(!pressedRemoteKeys.has(e.code)) pressedRemoteKeys.set(e.code,vk);
+  sendInput({type:"key",vk,down:true});
+},true);
+document.addEventListener("keyup",e=>{
+  const vk=pressedRemoteKeys.get(e.code);
+  if(vk===undefined) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  sendInput({type:"key",vk,down:false});
+  pressedRemoteKeys.delete(e.code);
+},true);
+// Never leave Ctrl, Alt, Shift, or the Windows key held if focus or mouse capture is lost.
+document.addEventListener("pointerlockchange",()=>{
+  if(document.pointerLockElement!==video) releaseRemoteKeys();
+});
+window.addEventListener("blur",releaseRemoteKeys);
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden) releaseRemoteKeys();
+});
 
 // Treat the video as a display surface, never as a playback toggle.
 video.addEventListener("click", async e=>{
